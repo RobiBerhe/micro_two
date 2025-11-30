@@ -1,0 +1,94 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: micro_two
+    volumes:
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U postgres" ]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  user-service:
+    build:
+      context: ..
+      dockerfile: build/Dockerfile
+      args:
+        SERVICE_NAME: user
+    ports:
+      - "50051:50051"
+    environment:
+      PORT: "50051"
+      DB_URL: "postgres://postgres:password@postgres:5432/micro_two?sslmode=disable"
+      LOG_LEVEL: "INFO"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  product-service:
+    build:
+      context: ..
+      dockerfile: build/Dockerfile
+      args:
+        SERVICE_NAME: product
+    ports:
+      - "50052:50052"
+    environment:
+      PORT: "50052"
+      DB_URL: "postgres://postgres:password@postgres:5432/micro_two?sslmode=disable"
+      LOG_LEVEL: "INFO"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  order-service:
+    build:
+      context: ..
+      dockerfile: build/Dockerfile
+      args:
+        SERVICE_NAME: order
+    ports:
+      - "50053:50053"
+    environment:
+      PORT: "50053"
+      DB_URL: "postgres://postgres:password@postgres:5432/micro_two?sslmode=disable"
+      LOG_LEVEL: "INFO"
+      USER_SERVICE_URL: "user-service:50051"
+      PRODUCT_SERVICE_URL: "product-service:50052"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      user-service:
+        condition: service_started
+      product-service:
+        condition: service_started
+
+  gateway:
+    build:
+      context: ..
+      dockerfile: build/Dockerfile
+      args:
+        SERVICE_NAME: gateway
+    ports:
+      - "8080:8080"
+    environment:
+      PORT: "8080"
+      LOG_LEVEL: "INFO"
+      USER_SERVICE_URL: "user-service:50051"
+      PRODUCT_SERVICE_URL: "product-service:50052"
+      ORDER_SERVICE_URL: "order-service:50053"
+    depends_on:
+      user-service:
+        condition: service_started
+      product-service:
+        condition: service_started
+      order-service:
+        condition: service_started
