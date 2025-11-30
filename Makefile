@@ -20,7 +20,7 @@ tidy:
 
 # Run all services
 up:
-	cd deploy && docker-compose up --build
+	cd deploy && docker-compose up --build -d
 
 # Stop all services
 down:
